@@ -1,0 +1,15 @@
+[Unit]
+Description=Fill the paper library from arXiv and OpenAlex
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/arxiv-data-pipeline
+Environment=PYTHONUNBUFFERED=1 PYTHONPATH=. PYTHON_CONFIG_SECTION_NAME=dev PATH=%h/.local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/openalex.env
+UMask=0077
+Nice=10
+MemoryMax=4G
+ExecStart=%h/.local/bin/uv run --script src/script/papers.py crawl
+# A source that is down or over its daily quota is picked up again where it stopped.
+Restart=on-failure
+RestartSec=15min
