@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pandas as pd
 from fastembed import TextEmbedding
 
@@ -53,7 +54,14 @@ class PaperStore:
 
         frame = pd.DataFrame(new)
         texts = (frame.title + "\n" + frame.summary).tolist()
-        frame["embedding"] = [vector.tolist() for vector in self.embedder.embed(texts, batch_size=4)]
+        vectors = list(self.embedder.embed(texts, batch_size=4))
+        for i, vector in enumerate(vectors):
+            # A NaN is stored as NULL and breaks every later search. Seen once, gone when embedded again.
+            if not np.isfinite(vector).all():
+                vectors[i] = next(iter(self.embedder.embed([texts[i]])))
+                if not np.isfinite(vectors[i]).all():
+                    raise RuntimeError(f"no usable vector for {new[i]['paper_id']}")
+        frame["embedding"] = [vector.tolist() for vector in vectors]
 
         target = self.folder / f"{datetime.now():%Y%m%dT%H%M%S%f}.parquet"
         partial = target.with_suffix(".partial")
