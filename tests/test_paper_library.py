@@ -45,6 +45,22 @@ def test_store_skips_known_ids_and_titles_even_after_restart(store, tmp_path):
     assert again.add([paper("1", "Kriging (revised)"), paper("W2", "Text-to-sql")]) == 0
 
 
+def test_a_vector_that_comes_back_broken_is_embedded_again(tmp_path):
+    class GlitchOnce(FakeEmbedder):  # seen once in 140k papers and not repeatable
+        glitched = False
+
+        def embed(self, texts, **_):
+            for vector in super().embed(texts):
+                if not self.glitched:
+                    self.glitched = True
+                    vector = np.full(384, np.nan, dtype=np.float32)
+                yield vector
+
+    store = PaperStore(tmp_path, GlitchOnce())
+    store.add([paper("1", "Kriging"), paper("2", "Text-to-SQL")])
+    assert ids(store.search("sql", 10)) == ["2", "1"]
+
+
 def test_search_ranks_by_meaning_and_filters(store):
     store.add([paper("1", "Kriging"), paper("2", "Text-to-SQL"), paper("3", "Old SQL", "2016-12-01")])
     assert ids(store.search("sql", 10))[-1] == "1"
