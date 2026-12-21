@@ -63,6 +63,7 @@ def write_digest(store: PaperStore, state: sqlite3.Connection, days: int):
     papers = candidates(store, state, days)
     if not papers:
         print("No papers to consider")
+        print(json.dumps({"event": "crawler_run", "papers": 0, "agent": None}))
         return
     fields = ("title", "url", "published", "venue")
     listing = json.dumps([{f: p[f] for f in fields} | {"summary": p["summary"][:2000]} for p in papers], ensure_ascii=False, indent=1)
@@ -80,3 +81,4 @@ def write_digest(store: PaperStore, state: sqlite3.Connection, days: int):
     with state:
         state.executemany("INSERT INTO sent VALUES (?, ?)", [(paper["paper_id"], now) for paper in papers])
     print(f"Digest: {target.resolve()}")
+    print(json.dumps({"event": "crawler_run", "papers": len(papers), "agent": agent}))  # read by the host's crawler monitor
