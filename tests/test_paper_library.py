@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import numpy as np
@@ -81,7 +82,7 @@ def test_search_survives_odd_input_and_sees_papers_added_elsewhere(store, tmp_pa
     assert ids(store.search("mgwr", 1)) == ["2"]
 
 
-def test_crawl_resumes_and_one_broken_source_does_not_stop_the_other(store, state, monkeypatch):
+def test_crawl_resumes_and_one_broken_source_does_not_stop_the_other(store, state, monkeypatch, capsys):
     monkeypatch.setattr(paper_crawl, "FIRST_MONTH", date(2026, 7, 1))
     asked = []
 
@@ -98,6 +99,9 @@ def test_crawl_resumes_and_one_broken_source_does_not_stop_the_other(store, stat
             paper_crawl.crawl(store, state, date(2026, 12, 10), sources)
     first_run = ["12-01/12-31", "11-01/11-30", "10-01/10-31", "09-01/09-30", "08-01/08-31", "07-01/07-31"]
     assert asked == first_run + first_run[:4]  # July and August have settled
+    first, second = (json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{"))
+    assert first == {"event": "crawler_run", "new": 6, "sources": {"broken": {"found": 0, "new": 0}, "working": {"found": 6, "new": 6}}}
+    assert second["sources"]["working"] == {"found": 4, "new": 0}
 
 
 def test_digest_candidates_are_never_repeated(store, state):
@@ -107,7 +111,7 @@ def test_digest_candidates_are_never_repeated(store, state):
     assert ids(house_pricing_digest.candidates(store, state, 90)) == ["1"]
 
 
-def test_digest_is_saved_and_its_papers_are_marked_as_sent(store, state, tmp_path, monkeypatch):
+def test_digest_is_saved_and_its_papers_are_marked_as_sent(store, state, tmp_path, monkeypatch, capsys):
     asked = []
 
     def fake_ask(prompt, **_):
@@ -121,6 +125,8 @@ def test_digest_is_saved_and_its_papers_are_marked_as_sent(store, state, tmp_pat
         house_pricing_digest.write_digest(store, state, 90)
     assert len(asked) == 1 and '"title": "Kriging"' in asked[0]
     assert [f.read_text().splitlines()[0] for f in tmp_path.glob("digests/*.md")] == ["# house_pricing 論文週報"]
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")] == [
+        {"event": "crawler_run", "papers": 1, "agent": "claude"}, {"event": "crawler_run", "papers": 0, "agent": None}]
 
 
 def test_openalex_abstract_is_put_back_in_order():

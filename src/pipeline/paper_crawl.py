@@ -1,4 +1,5 @@
 """Fill the paper store month by month. It can stop anywhere: the next run skips the months that are done."""
+import json
 import sqlite3
 import xml.etree.ElementTree as ET
 import zlib
@@ -24,7 +25,7 @@ def months(first: date, today: date) -> list[tuple[date, date]]:
 
 
 def crawl(store: PaperStore, state: sqlite3.Connection, today: date, sources=SOURCES):
-    failures = []
+    failures, totals = [], {name: {"found": 0, "new": 0} for name in sources}
     for name, (fetch, query) in sources.items():
         source = f"{name} {zlib.crc32(query.encode()):08x}"  # editing a query crawls its whole history again
         done = {row[0] for row in state.execute("SELECT month FROM crawled WHERE source = ?", (source,))}
@@ -38,8 +39,12 @@ def crawl(store: PaperStore, state: sqlite3.Connection, today: date, sources=SOU
                 break  # leave this source alone until the next run, the others go on
             new = store.add(papers)
             print(f"{name} {start:%Y-%m}: {len(papers)} found, {new} new", flush=True)
+            totals[name]["found"] += len(papers)
+            totals[name]["new"] += new
             if end + SETTLING_TIME <= today:
                 with state:
                     state.execute("INSERT INTO crawled VALUES (?, ?)", (source, f"{start:%Y-%m}"))
+    # One line for the host's crawler monitor, which reads it from journald.
+    print(json.dumps({"event": "crawler_run", "new": sum(row["new"] for row in totals.values()), "sources": totals}), flush=True)
     if failures:
         raise SystemExit("Crawl incomplete, " + "; ".join(failures))
